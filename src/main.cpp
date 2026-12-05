@@ -386,6 +386,33 @@ void handleKey(App& app, SDL_Keycode key) {
     }
 }
 
+void handlePointerDown(App& app, float lx, float ly) {
+    app.mouseX = lx;
+    app.mouseY = ly;
+    if (app.screen == Screen::Menu) {
+        handleMenuClick(app, lx, ly);
+    } else if (app.screen == Screen::Results) {
+        SDL_Rect rc{(kW - 360) / 2, 580, 360, 58};
+        if (inRect(rc, lx, ly)) app.screen = Screen::Menu;
+    } else {
+        // Barra inferior: seleccionar módulo.
+        const int barY = kH - 96;
+        if (ly >= barY) {
+            for (int i = 0; i < kSlots; ++i) {
+                SDL_Rect slot{20 + i * 200, barY + 14, 180, 66};
+                if (inRect(slot, lx, ly)) {
+                    if (i == 4) app.pendingDischarge = true;
+                    else app.selected = i;
+                }
+            }
+        } else if (ly > 80 && ly < kH - 110 && lx < kW * 0.5f && app.selected < 4) {
+            app.pendingDeploy = true;
+            app.deployX = lx;
+            app.deployY = ly;
+        }
+    }
+}
+
 void processEvents(App& app) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -407,30 +434,20 @@ void processEvents(App& app) {
                 if (e.button.button != SDL_BUTTON_LEFT) break;
                 float lx, ly;
                 SDL_RenderWindowToLogical(app.ren, e.button.x, e.button.y, &lx, &ly);
-                app.mouseX = lx;
-                app.mouseY = ly;
-                if (app.screen == Screen::Menu) {
-                    handleMenuClick(app, lx, ly);
-                } else if (app.screen == Screen::Results) {
-                    SDL_Rect rc{(kW - 360) / 2, 580, 360, 58};
-                    if (inRect(rc, lx, ly)) app.screen = Screen::Menu;
-                } else {
-                    // Barra inferior: seleccionar módulo.
-                    const int barY = kH - 96;
-                    if (ly >= barY) {
-                        for (int i = 0; i < kSlots; ++i) {
-                            SDL_Rect slot{20 + i * 200, barY + 14, 180, 66};
-                            if (inRect(slot, lx, ly)) {
-                                if (i == 4) app.pendingDischarge = true;
-                                else app.selected = i;
-                            }
-                        }
-                    } else if (ly > 80 && lx < kW * 0.5f && app.selected < 4) {
-                        app.pendingDeploy = true;
-                        app.deployX = lx;
-                        app.deployY = ly;
-                    }
-                }
+                handlePointerDown(app, lx, ly);
+                break;
+            }
+            case SDL_FINGERDOWN: {
+                // SDL entrega las coordenadas táctiles normalizadas (0..1).
+                // Convertirlas primero a píxeles de ventana y luego al espacio lógico 1280x720.
+                int windowW = 0, windowH = 0;
+                SDL_GetWindowSize(app.window, &windowW, &windowH);
+                if (windowW <= 0 || windowH <= 0) break;
+                float px = e.tfinger.x * static_cast<float>(windowW);
+                float py = e.tfinger.y * static_cast<float>(windowH);
+                float lx, ly;
+                SDL_RenderWindowToLogical(app.ren, static_cast<int>(px), static_cast<int>(py), &lx, &ly);
+                handlePointerDown(app, lx, ly);
                 break;
             }
             default:
