@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="description" content="NEON FRONTIER: estrategia táctica en tiempo real, ciencia ficción cyberpunk.">
+  <title>NEON FRONTIER</title>
+  <style>
+    :root { --bg: #06081a; --cyan: #00c8ff; --red: #ff2a3c; --text: #bfe9ff; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; font-family: system-ui, sans-serif; }
+    #canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: var(--bg); touch-action: none; outline: none; }
+    #loader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--bg); z-index: 2; transition: opacity .4s; }
+    #loader.hidden { opacity: 0; pointer-events: none; }
+    #loader h1 { margin: 0; font-size: clamp(28px, 6vw, 56px); letter-spacing: .18em; color: var(--cyan); text-shadow: 0 0 18px var(--cyan); }
+    #bar { width: min(420px, 70vw); height: 6px; border: 1px solid var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+    #barFill { height: 100%; width: 0; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); transition: width .2s; }
+    #status { font-size: 14px; opacity: .85; min-height: 1.2em; text-align: center; padding: 0 16px; }
+    #error { display: none; max-width: 520px; margin: 0 16px; padding: 18px 20px; border: 1px solid var(--red); box-shadow: 0 0 14px var(--red); color: #ffd6da; line-height: 1.5; font-size: 15px; }
+    #error strong { color: var(--red); }
+    #error code { background: #1a0c14; padding: 2px 5px; word-break: break-all; }
+    #noscript { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div id="loader">
+    <h1>NEON FRONTIER</h1>
+    <div id="bar"><div id="barFill"></div></div>
+    <div id="status">Cargando motor...</div>
+    <div id="error" role="alert"></div>
+  </div>
+  <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+  <noscript><div id="noscript">NEON FRONTIER necesita JavaScript activado para ejecutarse.</div></noscript>
+  <script>
+    (function () {
+      var statusEl = document.getElementById('status');
+      var barFill = document.getElementById('barFill');
+      var errorEl = document.getElementById('error');
+      var loader = document.getElementById('loader');
+
+      // Muestra un mensaje comprensible en lugar de una pantalla en blanco.
+      window.nfShowError = function (title, detail) {
+        statusEl.textContent = '';
+        barFill.style.width = '0';
+        errorEl.style.display = 'block';
+        errorEl.innerHTML = '<strong>' + title + '</strong><br>' + detail;
+        loader.classList.remove('hidden');
+      };
+
+      if (typeof WebAssembly === 'undefined') {
+        window.nfShowError('Tu navegador no soporta WebAssembly.',
+          'Usa una versión reciente de Chrome, Edge, Firefox o Safari.');
+        return;
+      }
+      var probe = document.createElement('canvas');
+      if (!probe.getContext('webgl2')) {
+        window.nfShowError('No se pudo activar WebGL 2.',
+          'Actualiza los controladores de tu gráfica o activa la aceleración por hardware en el navegador.');
+        return;
+      }
+
+      window.Module = {
+        canvas: document.getElementById('canvas'),
+        print: function (text) { console.log(text); },
+        printErr: function (text) { console.error(text); },
+        setStatus: function (text) {
+          if (text) statusEl.textContent = text;
+        },
+        monitorRunDependencies: function (left) {
+          this.totalDependencies = Math.max(this.totalDependencies || 0, left);
+          var done = this.totalDependencies - left;
+          barFill.style.width = (this.totalDependencies ? (done / this.totalDependencies) * 100 : 0) + '%';
+        },
+        onAbort: function (what) {
+          window.nfShowError('El juego se detuvo inesperadamente.',
+            'Recarga la página. Si el problema continúa, abre la consola del navegador (F12). Detalle: <code>' +
+            String(what).replace(/</g, '&lt;') + '</code>');
+        },
+        onRuntimeInitialized: function () {
+          loader.classList.add('hidden');
+        }
+      };
+
+      window.addEventListener('error', function () {
+        if (!loader.classList.contains('hidden')) {
+          window.nfShowError('Error al iniciar el juego.',
+            'Recarga la página. Si el problema continúa, revisa tu conexión y la consola del navegador (F12).');
+        }
+      });
+
+      // Si el módulo WASM no llega en 30 segundos, se informa al jugador.
+      setTimeout(function () {
+        if (!loader.classList.contains('hidden')) {
+          window.nfShowError('La carga está tardando demasiado.',
+            'Revisa tu conexión a internet y recarga la página.');
+        }
+      }, 30000);
+    })();
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>
