@@ -42,10 +42,10 @@ jobs:
           test -s web/index.wasm
           ls -la web
 
+      # Pages debe haberse habilitado una vez desde Settings > Pages.
+      # No usar enablement: true aquí: requiere un token de administrador distinto de GITHUB_TOKEN.
       - name: Configurar GitHub Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Subir artefacto
         uses: actions/upload-pages-artifact@v3
