@@ -503,7 +503,7 @@ void frame(App& app) {
 #ifdef __EMSCRIPTEN__
 App* gApp = nullptr;
 
-EM_BOOL emPointerDown(int, const EmscriptenPointerEvent* event, void* userData) {
+EM_BOOL emMouseDown(int, const EmscriptenMouseEvent* event, void* userData) {
     App* app = static_cast<App*>(userData);
     if (!app || !app->ren || !event || event->button != 0) return EM_FALSE;
 
@@ -520,6 +520,30 @@ EM_BOOL emPointerDown(int, const EmscriptenPointerEvent* event, void* userData) 
     SDL_RenderWindowToLogical(app->ren, px, py, &lx, &ly);
     handlePointerDown(*app, lx, ly);
     return EM_TRUE;
+}
+
+EM_BOOL emTouchStart(int, const EmscriptenTouchEvent* event, void* userData) {
+    App* app = static_cast<App*>(userData);
+    if (!app || !app->ren || !event) return EM_FALSE;
+
+    double cssW = 0.0, cssH = 0.0;
+    int windowW = 0, windowH = 0;
+    if (emscripten_get_element_css_size("#canvas", &cssW, &cssH) != EMSCRIPTEN_RESULT_SUCCESS ||
+        cssW <= 0.0 || cssH <= 0.0) return EM_FALSE;
+    SDL_GetWindowSize(app->window, &windowW, &windowH);
+    if (windowW <= 0 || windowH <= 0) return EM_FALSE;
+
+    for (int i = 0; i < event->numTouches; ++i) {
+        const EmscriptenTouchPoint& touch = event->touches[i];
+        if (!touch.isChanged) continue;
+        const int px = static_cast<int>(touch.canvasX * windowW / cssW);
+        const int py = static_cast<int>(touch.canvasY * windowH / cssH);
+        float lx = 0.0f, ly = 0.0f;
+        SDL_RenderWindowToLogical(app->ren, px, py, &lx, &ly);
+        handlePointerDown(*app, lx, ly);
+        return EM_TRUE;
+    }
+    return EM_FALSE;
 }
 
 void emFrame() {
@@ -555,7 +579,8 @@ int main(int, char**) {
 
 #ifdef __EMSCRIPTEN__
     gApp = &app;
-    emscripten_set_pointerdown_callback("#canvas", &app, EM_TRUE, emPointerDown);
+    emscripten_set_mousedown_callback("#canvas", &app, EM_TRUE, emMouseDown);
+    emscripten_set_touchstart_callback("#canvas", &app, EM_TRUE, emTouchStart);
     emscripten_set_main_loop(emFrame, 0, 1);
 #else
     while (!app.quit) frame(app);
