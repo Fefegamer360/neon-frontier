@@ -11,6 +11,7 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <emscripten/html5.h>
 #endif
 
 namespace {
@@ -430,6 +431,7 @@ void processEvents(App& app) {
                 app.mouseY = ly;
                 break;
             }
+#ifndef __EMSCRIPTEN__
             case SDL_MOUSEBUTTONDOWN: {
                 if (e.button.button != SDL_BUTTON_LEFT) break;
                 float lx, ly;
@@ -438,18 +440,17 @@ void processEvents(App& app) {
                 break;
             }
             case SDL_FINGERDOWN: {
-                // SDL entrega las coordenadas táctiles normalizadas (0..1).
-                // Convertirlas primero a píxeles de ventana y luego al espacio lógico 1280x720.
                 int windowW = 0, windowH = 0;
                 SDL_GetWindowSize(app.window, &windowW, &windowH);
                 if (windowW <= 0 || windowH <= 0) break;
-                float px = e.tfinger.x * static_cast<float>(windowW);
-                float py = e.tfinger.y * static_cast<float>(windowH);
                 float lx, ly;
-                SDL_RenderWindowToLogical(app.ren, static_cast<int>(px), static_cast<int>(py), &lx, &ly);
+                SDL_RenderWindowToLogical(app.ren,
+                    static_cast<int>(e.tfinger.x * windowW),
+                    static_cast<int>(e.tfinger.y * windowH), &lx, &ly);
                 handlePointerDown(app, lx, ly);
                 break;
             }
+#endif
             default:
                 break;
         }
@@ -501,6 +502,26 @@ void frame(App& app) {
 
 #ifdef __EMSCRIPTEN__
 App* gApp = nullptr;
+
+EM_BOOL emPointerDown(int, const EmscriptenPointerEvent* event, void* userData) {
+    App* app = static_cast<App*>(userData);
+    if (!app || !app->ren || !event || event->button != 0) return EM_FALSE;
+
+    double cssW = 0.0, cssH = 0.0;
+    int windowW = 0, windowH = 0;
+    if (emscripten_get_element_css_size("#canvas", &cssW, &cssH) != EMSCRIPTEN_RESULT_SUCCESS ||
+        cssW <= 0.0 || cssH <= 0.0) return EM_FALSE;
+    SDL_GetWindowSize(app->window, &windowW, &windowH);
+    if (windowW <= 0 || windowH <= 0) return EM_FALSE;
+
+    const int px = static_cast<int>(event->canvasX * windowW / cssW);
+    const int py = static_cast<int>(event->canvasY * windowH / cssH);
+    float lx = 0.0f, ly = 0.0f;
+    SDL_RenderWindowToLogical(app->ren, px, py, &lx, &ly);
+    handlePointerDown(*app, lx, ly);
+    return EM_TRUE;
+}
+
 void emFrame() {
     if (gApp) frame(*gApp);
 }
@@ -534,6 +555,7 @@ int main(int, char**) {
 
 #ifdef __EMSCRIPTEN__
     gApp = &app;
+    emscripten_set_pointerdown_callback("#canvas", &app, EM_TRUE, emPointerDown);
     emscripten_set_main_loop(emFrame, 0, 1);
 #else
     while (!app.quit) frame(app);
